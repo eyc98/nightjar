@@ -1,0 +1,2 @@
+onnxruntime>=1.18,<2
+sounddevice>=0.5,<1

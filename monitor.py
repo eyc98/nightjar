@@ -76,6 +76,10 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/":
             body = self.server.page
             mime = "text/html; charset=utf-8"
+        elif self.path == "/audio":
+            listener = getattr(self.server, "listener", None)
+            body = (listener.status() if listener else "Microphone off").encode()
+            mime = "text/plain"
         elif self.path == "/frame":
             snapshot = self.server.feed.latest
             if not snapshot or time.monotonic() - snapshot[0] > 2:
@@ -100,10 +104,14 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
 
-def serve(index=None, port=8765):
+def serve(index=None, port=8765, mic=False):
     page = Path(__file__).with_name("index.html").read_bytes()
     with ThreadingHTTPServer(("127.0.0.1", port), Handler) as server:
         server.page = page.replace(b"@SOURCE@", b"Simulation" if index is None else b"Local camera")
+        if mic:
+            from cry import Listener, load
+            server.listener = Listener(load())
+            threading.Thread(target=server.listener.run, daemon=True).start()
         server.feed = Feed()
         threading.Thread(target=server.feed.run, args=(index,), daemon=True).start()
         print(f"Open http://127.0.0.1:{server.server_port}/  |  Ctrl+C to stop", flush=True)
@@ -116,4 +124,6 @@ def serve(index=None, port=8765):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--camera", type=int, help="Webcam index, omit for simulation")
-    serve(parser.parse_args().camera)
+    parser.add_argument("--mic", action="store_true", help="Analyze the real default microphone even in simulation")
+    args = parser.parse_args()
+    serve(args.camera, mic=args.mic)
